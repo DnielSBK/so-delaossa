@@ -1,47 +1,35 @@
-﻿# so-delaossa Mi servidor en producción
+# Servidor en producción — `so-delaossa`
 
-## Qué es
-Servidor Ubuntu Server en máquina virtual administrado por SSH (`ssh srv`, reenvío `127.0.0.1:2222` → `22`) para el proyecto final de Infraestructura de Sistemas Operativos.
+- **Hostname:** `so-delaossa`
+- **Sistema operativo:** Ubuntu Server 26.04 LTS
+- **Usuario administrativo:** `daniel781`
+- **Dirección IP:** `192.168.1.63`
+- **Acceso remoto:** SSH (puerto 22)
 
-## Reconstruir desde cero
-1. Instalación de Ubuntu Server en VirtualBox y acceso SSH con llaves.
-2. Creación de grupo, usuario `beto` con `sudo` restringido, carpeta `/srv/proyecto` con SGID y ACL, y revisión de binarios SUID.
-3. Configuración de límites de procesos y endurecimiento del sistema.
-4. Servicio `estado` (`systemd`), firewall `ufw` y actualizaciones automáticas.
-5. Discos, LVM (`datos`), `/etc/fstab` (`nodev,nosuid,noexec`), `respaldo.sh`, `respaldo.service` y `respaldo.timer`.
-6. Instalación de Docker y ejecución de `scripts/contenedor.sh` (`estado-c`).
+## Estructura del repositorio
 
-## Comprobar que funciona
-- `sudo -l -U beto`
-- `ls -ld /srv/proyecto`
-- `sudo find / -xdev -perm -4000 -type f 2>/dev/null`
-- `systemctl is-enabled estado` y `systemctl is-active estado`
-- `systemd-analyze security estado --no-pager | tail -1`
-- `systemctl show estado -p MemoryMax -p TasksMax`
-- `sudo lvs datos` y `sudo vgs datos`
-- `findmnt -no OPTIONS /srv/respaldos`
-- `systemctl list-timers respaldo.timer --no-pager`
-- `sudo docker exec estado-c id`
-- `sudo docker stats --no-stream estado-c`
-- `curl -s http://127.0.0.1:8081/ | head -3`
+- `README.md`
+- `scripts/contenedor.sh`
+- `scripts/respaldo.sh`
+- `configuraciones/estado.service`
+- `configuraciones/respaldo.service`
+- `configuraciones/respaldo.timer`
+- `configuraciones/00-hardening.conf`
+- `evidencias/lynis-baseline-report.dat`
+- `evidencias/lynis-final-report.dat`
 
-## SUID encontrados
-- Revisar y listar aquí los binarios SUID fuera de `/usr/bin` y `/usr/lib` encontrados en la VM y su motivo.
+## Resumen de configuración y verificación
 
-## Hardening
-Índice de Lynis: línea base `<pendiente/valor>` | final `<pendiente/valor>`.
-
-### Cambio 1: <ID-SUGERENCIA>
-Qué se cambió:
-Por qué:
-Cómo se comprobó:
-
-### Cambio 2: <ID-SUGERENCIA>
-Qué se cambió:
-Por qué:
-Cómo se comprobó:
-
-### Cambio 3: <ID-SUGERENCIA>
-Qué se cambió:
-Por qué:
-Cómo se comprobó:
+1. **Usuarios, grupos y permisos:**
+   - Grupos `finanzas` (`elena`) y `auditoria` (`carla`), más usuario estándar `beto`.
+   - Directorio `/srv/proyecto` con `root:finanzas`, modo `2770` (SGID) y ACL (`r-x`) para `auditoria` (efectiva y por defecto).
+   - `sudo` restringido: `beto` solo puede ejecutar `/usr/bin/systemctl restart ssh` y el grupo `finanzas` `/usr/bin/journalctl -u ssh --no-pager`.
+2. **Servicio `estado.service`:**
+   - Servidor HTTP en `127.0.0.1:8080` sirviendo `/srv/estado/index.html` con `DynamicUser=true`, `MemoryMax=100M`, `TasksMax=20`, endurecimiento en `systemd` y nivel de exposición `1.8`.
+3. **Almacenamiento LVM y respaldos:**
+   - Volumen lógico `respaldos` en el grupo `datos` montado en `/srv/respaldos` (`ext4`) con `nodev,nosuid,noexec`.
+   - Script `respaldo.sh` (`rsync -aAX`, enlaces `--link-dest` y rotación de 7 copias) programado diariamente a las `02:00 UTC` mediante `respaldo.timer`.
+4. **Contenedor Docker (`estado-c`):**
+   - Basado en `python:3.12-alpine` en `127.0.0.1:8081`, ejecutando como `65534:65534` (`nobody`), `--cap-drop ALL`, `--read-only`, `no-new-privileges`, `128m` de RAM, `0.50` CPU y `pids-limit=20`.
+5. **Seguridad y auditoría Lynis:**
+   - Endurecimiento SSH en `/etc/ssh/sshd_config.d/00-hardening.conf`, firewall `UFW` activo y auditoría con `lynis` (`hardening_index=66`).

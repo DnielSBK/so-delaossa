@@ -1,0 +1,7 @@
+[Unit]
+Description=Respaldo incremental de /srv/proyecto y /srv/estado
+RequiresMountsFor=/srv/respaldos
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/respaldo.sh
